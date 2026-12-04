@@ -674,18 +674,8 @@ if('speechSynthesis' in window){
  refreshEnglishVoices();
  window.speechSynthesis.addEventListener?.('voiceschanged',refreshEnglishVoices);
 }
-function speakEnglish(phrase,rate=0.96){
- if(!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window)){
-  showToast('Keine Sprachausgabe verfügbar. Bitte Safari und iOS-Sprachstimmen prüfen.');return false;
- }
- try{
-  const synth=window.speechSynthesis;
-  refreshEnglishVoices();
-  // Start synchronously inside the button click: iOS requires a user gesture.
-  synth.cancel();
-  const utter=new SpeechSynthesisUtterance(String(phrase));
-  utter.lang='en-US';utter.rate=rate;utter.pitch=1;utter.volume=1;
-  const rankedVoices=englishVoiceList.slice().sort((a,b)=>{
+function rankEnglishVoices(voices){
+ return voices.slice().sort((a,b)=>{
    const score=v=>{
     const name=(v.name||'').toLowerCase();
     let points=/^en[-_]US$/i.test(v.lang)?100:/^en[-_]CA$/i.test(v.lang)?95:/^en[-_]GB$/i.test(v.lang)?20:10;
@@ -696,11 +686,26 @@ function speakEnglish(phrase,rate=0.96){
    };
    return score(b)-score(a);
   });
+}
+function speakEnglish(phrase,rate=0.96){
+ if(typeof phrase!=='string'||!phrase.trim())return false;
+ rate=Number.isFinite(rate)?Math.min(1.2,Math.max(0.5,rate)):0.96;
+ if(!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window)){
+  showToast('Keine Sprachausgabe verfügbar. Bitte Safari und iOS-Sprachstimmen prüfen.');return false;
+ }
+ try{
+  const synth=window.speechSynthesis;
+  refreshEnglishVoices();
+  // Start synchronously inside the button click: iOS requires a user gesture.
+  synth.cancel();
+  const utter=new SpeechSynthesisUtterance(String(phrase));
+  utter.lang='en-US';utter.rate=rate;utter.pitch=1;utter.volume=1;
+  const rankedVoices=rankEnglishVoices(englishVoiceList);
   const voice=(selectedEnglishVoice!=='auto'?englishVoiceList.find(v=>(v.voiceURI||v.name+'|'+v.lang)===selectedEnglishVoice):null)||rankedVoices[0];
   if(voice){utter.voice=voice;utter.lang=voice.lang||'en-US';}
   activeEnglishUtterance=utter; // retain until speech finishes (WebKit).
   utter.onend=()=>{if(activeEnglishUtterance===utter)activeEnglishUtterance=null;};
-  utter.onerror=e=>{if(activeEnglishUtterance===utter)activeEnglishUtterance=null;if(e.error!=='canceled'&&e.error!=='interrupted')showToast('Sprachausgabe fehlgeschlagen: '+(e.error||'Stimme nicht verfügbar')+'. Bitte erneut tippen.');};
+  utter.onerror=e=>{if(activeEnglishUtterance!==utter)return;activeEnglishUtterance=null;if(e.error!=='canceled'&&e.error!=='interrupted')showToast('Sprachausgabe fehlgeschlagen: '+(e.error||'Stimme nicht verfügbar')+'. Bitte erneut tippen.');};
   synth.speak(utter);
   if(synth.paused)synth.resume();
   return true;
