@@ -3,14 +3,18 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { once } from 'node:events';
+import { execFileSync } from 'node:child_process';
+
+const publishedRevision='79da6b7ed3dea77af3b9d6d8d89176727c183b8c';
+const publishedAssets=new Map(['index.html','sw.js'].map(file=>[file,execFileSync('git',['show',publishedRevision+':'+file])]));
 
 const assets=new Map([['index.html','text/html'],['sw.js','text/javascript'],['manifest.webmanifest','application/manifest+json'],...['icon-192.png','icon-512.png','apple-touch-icon.png','icon-maskable-512.png'].map(file=>[file,'image/png'])]);
-let legacyWorker=false;
+let legacyWorker=false,servePublished=false;
 const server=createServer(async(req,res)=>{
  const file=new URL(req.url,'http://localhost').pathname.split('/').pop()||'index.html';
  if(!assets.has(file)){res.writeHead(404).end();return;}
  try{
-  let body=await readFile(new URL('../'+file,import.meta.url));
+  let body=(servePublished&&publishedAssets.get(file))||await readFile(new URL('../'+file,import.meta.url));
   if(file==='sw.js'&&legacyWorker)body=body.toString().replace(/const CACHE='[^']+';/,"const CACHE='ms31-academy-legacy-test';");
   res.writeHead(200,{'Content-Type':assets.get(file),'Cache-Control':'no-store'}).end(body);
  }catch{res.writeHead(500).end();}
@@ -19,7 +23,7 @@ let browser;
 try{
  server.listen(0,'127.0.0.1');
  await once(server,'listening');
- const base='http://127.0.0.1:'+server.address().port+'/index.html';
+ const base='http://127.0.0.1:'+server.address().port+'/ms31-goalie-academy/index.html';
  browser=await (process.env.BROWSER==='webkit'?webkit:chromium).launch({headless:true});
  for(const viewport of [{width:320,height:568},{width:390,height:844},{width:768,height:1024},{width:1280,height:800}]){
   const context=await browser.newContext({viewport,hasTouch:viewport.width<=390,serviceWorkers:'block'});
@@ -154,6 +158,21 @@ try{
   const backup=JSON.parse(await (await import('node:fs/promises')).readFile(path,'utf8'));
   assert.equal(backup.reviews['Seal the post!'].step,2,'Advanced review exported after reload');
   assert.equal(backup.version,16);assert.ok(backup.tacticalPractice.some(([,v])=>v.needsReview),'Tactical review exported');
+  if(viewport.width===390){
+   const fresh=await browser.newContext({viewport,serviceWorkers:'block'});
+   try{
+    const restored=await fresh.newPage();
+    restored.on('dialog',dialog=>dialog.accept());
+    await restored.goto(base);
+    assert.equal(await restored.evaluate(()=>localStorage.getItem('ms31_reviews_v1')),null,'Restore uses a clean browser profile');
+    await restored.locator('#restore').setInputFiles(path);
+    await restored.waitForFunction(()=>document.body.innerText.includes('Datensicherung wiederhergestellt.'));
+    await restored.reload();
+    assert.deepEqual(await restored.evaluate(()=>JSON.parse(localStorage.getItem('ms31_reviews_v1'))),backup.reviews);
+    assert.deepEqual(await restored.evaluate(()=>JSON.parse(localStorage.getItem('ms31_tactical_practice_v1'))),backup.tacticalPractice);
+   }finally{await fresh.close();}
+   console.log('PASS: exported backup restored in a fresh browser profile');
+  }
   await page.locator('#restore').setInputFiles(path);
   await page.waitForFunction(()=>document.body.innerText.includes('Datensicherung wiederhergestellt.'));
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('ms31_reviews_v1'))['Seal the post!'].step),2);
@@ -181,7 +200,10 @@ try{
   await context.close();
   console.log('PASS: '+viewport.width+'px mission, vocabulary quiz, scenario, persistence, dashboard filters, no runtime errors');
  }
- legacyWorker=true;
+ for(const update of ['current-page','published-open-tab','published-reopened']){
+ legacyWorker=update==='current-page';
+ servePublished=!legacyWorker;
+ const legacyCache=legacyWorker?'ms31-academy-legacy-test':'ms31-academy-v14-8-rc1';
  const offline=await browser.newContext({serviceWorkers:'allow'});
  const offlinePage=await offline.newPage();
  await offlinePage.goto(base);
@@ -190,44 +212,63 @@ try{
   await offlinePage.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:20000});
   const manifest=await offlinePage.evaluate(async()=>{const link=document.querySelector('link[rel="manifest"]');const url=new URL(link.href);const m=await (await fetch(url)).json();const assets=await Promise.all(m.icons.map(async i=>(await fetch(new URL(i.src,url))).ok));return {display:m.display,start:new URL(m.start_url,url).href,scope:new URL(m.scope,url).href,assets};});
   assert.equal(manifest.display,'standalone');assert.equal(manifest.start,base);assert.ok(manifest.start.startsWith(manifest.scope));assert.ok(manifest.assets.every(Boolean),'Manifest icons accessible');
-  const saved=await offlinePage.evaluate(async()=>{
-   if(!(await caches.keys()).includes('ms31-academy-legacy-test'))throw new Error('Legacy worker did not populate its cache');
+  const saved=await offlinePage.evaluate(async(legacyCache)=>{
+   if(!(await caches.keys()).includes(legacyCache))throw new Error('Legacy worker did not populate its cache');
    await caches.open('unrelated-app-test');
    localStorage.setItem('ms31_reviews_v1',JSON.stringify({'Seal the post!':{step:2,due:Date.now()+86400000}}));
    tacticalRecord(kidsScenarios[0].q,false);
    return JSON.stringify(Object.entries(localStorage).sort());
-  });
-  legacyWorker=false;
+  },legacyCache);
+  legacyWorker=servePublished=false;
   await offlinePage.evaluate(async()=>{
    const controller=navigator.serviceWorker.controller;
    const changed=new Promise(resolve=>navigator.serviceWorker.addEventListener('controllerchange',()=>resolve(true),{once:true}));
    await (await navigator.serviceWorker.ready).update();
    if(navigator.serviceWorker.controller===controller&&!(await Promise.race([changed,new Promise(resolve=>setTimeout(resolve,15000,false))])))throw new Error('Updated worker did not take control');
   });
-  const cacheNames=await offlinePage.evaluate(async()=>{
+  const cacheNames=await offlinePage.evaluate(async(legacyCache)=>{
    const deadline=Date.now()+15000;
    do{
     const names=await caches.keys();
-    if(!names.includes('ms31-academy-legacy-test'))return names;
+    if(!names.includes(legacyCache))return names;
     await new Promise(resolve=>setTimeout(resolve,50));
    }while(Date.now()<deadline);
    throw new Error('Legacy cache survived worker takeover');
-  });
+  },legacyCache);
   assert.ok(cacheNames.includes('unrelated-app-test')&&cacheNames.some(k=>k.startsWith('ms31-academy-')),'Unrelated and current caches retained: '+cacheNames.join(', '));
   assert.equal(await offlinePage.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),saved,'Worker replacement preserves learning data');
   await offlinePage.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:20000});
+  if(update==='published-reopened')await offlinePage.reload({waitUntil:'load'});
   await Promise.all([
    offlinePage.waitForURL(url=>url.searchParams.has('ms31'),{waitUntil:'load'}),
    offlinePage.locator('#ms31Update').click()
   ]);
-  assert.deepEqual((await offlinePage.evaluate(()=>caches.keys())).sort(),cacheNames.sort(),'Manual refresh does not delete the offline cache');
+  if(update!=='published-open-tab')assert.deepEqual((await offlinePage.evaluate(()=>caches.keys())).sort(),cacheNames.sort(),'Manual refresh does not delete the offline cache');
+  // The legacy HTML unregisters the worker and deletes its caches; its online
+  // replacement must finish installing before promising offline availability.
+  if(update==='published-open-tab'&&process.env.MS31_INTERRUPT_LEGACY_UPDATE!=='1'){
+   await offlinePage.waitForFunction(async keys=>{
+    if(navigator.serviceWorker.controller?.state!=='activated')return false;
+    const scope=(await navigator.serviceWorker.getRegistration())?.scope;
+    if(!scope)return false;
+    const cacheName=keys.find(key=>key.startsWith('ms31-academy-'));
+    const manifest=await caches.match(new URL('manifest.webmanifest',scope),{cacheName});
+    if(!manifest)return false;
+    const {icons}=await manifest.json();
+    const files=['index.html','apple-touch-icon.png',...icons.map(icon=>icon.src)];
+    return (await Promise.all(files.map(file=>caches.match(new URL(file,scope),{cacheName})))).every(Boolean);
+   },cacheNames,{timeout:20000});
+  }
   await offline.setOffline(true);
-  await offlinePage.reload({waitUntil:'load'});
-  assert.equal(await offlinePage.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),saved,'Offline reload preserves learning data');
-  assert.equal(await offlinePage.locator('#dailyMissionLaunch').isVisible(),true,'Offline start');
-  await offlinePage.locator('#dailyMissionLaunch').click();
-  assert.ok(await offlinePage.locator('#mixedMissionArea .scenarioChoice').count()>=3,'Offline quiz usable');
-  console.log('PASS: offline launch and quiz');
+  await offlinePage.close();
+  const coldPage=await offline.newPage();
+  await coldPage.goto(base,{waitUntil:'load'});
+  assert.equal(await coldPage.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),saved,'Offline reopen preserves learning data');
+  assert.equal(await coldPage.locator('#dailyMissionLaunch').isVisible(),true,'Offline start');
+  await coldPage.locator('#dailyMissionLaunch').click();
+  assert.ok(await coldPage.locator('#mixedMissionArea .scenarioChoice').count()>=3,'Offline quiz usable');
+  console.log('PASS: offline launch and quiz after '+update);
  }
  await offline.close();
+ }
 }finally{await browser?.close();server.close()}

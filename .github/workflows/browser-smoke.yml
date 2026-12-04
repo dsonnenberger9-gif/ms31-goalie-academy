@@ -20,6 +20,7 @@ jobs:
           node-version: '22'
       - run: npm install --no-save playwright@1.65.2
       - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: git fetch --depth=1 origin 79da6b7ed3dea77af3b9d6d8d89176727c183b8c
       - name: Compare original and optimized startup
         run: |
           git fetch --depth=1 origin 2b49110646fa97dbdedf75fe5398bc6fdc3c5484

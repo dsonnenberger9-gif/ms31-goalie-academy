@@ -12,6 +12,8 @@ Local startup benchmark (seven samples each, 390/768 px, local server, no servic
 ## Device acceptance (not yet performed)
 - iPhone and iPad: open Safari, add to Home Screen, launch standalone.
 - Export backup before updating an existing installation. Confirm learning history remains intact after update.
+- Use a separate test installation with an existing learning history. Keep the published old page open through worker takeover, then compare an immediate switch to airplane mode after tapping its update button with a second run after reopening once online. Start from the Home Screen, verify the existing history and open the daily mission. Restore the exported v16 file in a separate clean installation.
+- Known legacy interruption window: the button on the previously published page unregisters the worker and deletes its offline cache. Cutting the connection before reinstallation completes failed a fresh offline launch in both browser engines locally. Stay online for the first reopen after upgrading from that page. CI checks the actual published page with and without an online reopen, but waits for a complete offline cache after using the legacy button. Set `MS31_INTERRUPT_LEGACY_UPDATE=1` to probe the early disconnect separately.
 - Play English flashcards and listening exercises at each speed; verify audible North American voice, replay and rapid taps.
 - Complete daily mission, open recommendation, check weekly progress and reload.
 - Enable airplane mode after first online launch; reopen and complete a quiz.
