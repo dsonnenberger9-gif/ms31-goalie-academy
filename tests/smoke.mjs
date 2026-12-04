@@ -37,7 +37,7 @@ try{
    if(tacticalSelection(kidsScenarios,1)[0]!==target)errors.push('Incorrect tactical question must be prioritized');
    tacticalRecord(target.q,true);
    if(tacticalPractice.get(target.q).needsReview)errors.push('Correct retry must clear review flag');
-   tacticalPractice.clear();
+   tacticalPractice.clear();localStorage.removeItem(tacticalKey);
    mixedCancel();return errors;
   });
   assert.deepEqual(content,[],'Learning content integrity');
@@ -114,7 +114,9 @@ try{
   assert.deepEqual(errors,[],'No uncaught JavaScript errors');
   // Advanced listening review must survive reload and a real backup round trip.
   await page.evaluate(()=>localStorage.setItem('ms31_reviews_v1',JSON.stringify({'Seal the post!':{step:2,due:Date.now()+86400000}})));
+  await page.evaluate(()=>tacticalRecord(kidsScenarios[0].q,false));
   await page.reload();
+  assert.equal(await page.evaluate(()=>tacticalPractice.get(kidsScenarios[0].q)?.needsReview),true,'Tactical review survives reload');
   const review=await page.evaluate(()=>JSON.parse(localStorage.getItem('ms31_reviews_v1'))['Seal the post!']);
   assert.equal(review.step,2);
   page.on('dialog',d=>d.accept());
@@ -124,6 +126,7 @@ try{
   const path=await download.path();
   const backup=JSON.parse(await (await import('node:fs/promises')).readFile(path,'utf8'));
   assert.equal(backup.reviews['Seal the post!'].step,2,'Advanced review exported after reload');
+  assert.equal(backup.version,16);assert.ok(backup.tacticalPractice.some(([,v])=>v.needsReview),'Tactical review exported');
   await page.locator('#restore').setInputFiles(path);
   await page.waitForFunction(()=>document.body.innerText.includes('Datensicherung wiederhergestellt.'));
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('ms31_reviews_v1'))['Seal the post!'].step),2);
@@ -134,6 +137,7 @@ try{
   await page.locator('#restore').setInputFiles({name:'invalid-record.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...backup,tasks:[999]}))});
   await page.waitForFunction(()=>document.getElementById('restore').value==='');
   assert.equal(await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),before,'Invalid records must not change storage');
+  assert.equal(await page.evaluate(()=>tacticalPractice.get(kidsScenarios[0].q)?.needsReview),true,'Tactical review restored');
   assert.deepEqual(errors,[],'No errors after backup restore');
   console.log('PASS: duplicate clicks, invalid imports, backup preservation');
   await context.close();
