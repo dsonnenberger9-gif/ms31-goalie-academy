@@ -15,6 +15,8 @@ try{
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base,{waitUntil:'load'});
+  const timing=await page.evaluate(()=>{const n=performance.getEntriesByType('navigation')[0];return {domReady:n.domContentLoadedEventEnd,load:n.loadEventEnd,transfer:n.transferSize}});
+  console.log('PERF '+viewport.width+'px '+JSON.stringify(timing));
   assert.equal(await page.locator('#nav > button').count(),4,'Four primary navigation buttons');
   for(const tab of ['mental','parents','skills','recovery']){
    await page.locator('#navMore summary').click();
@@ -32,10 +34,10 @@ try{
    assert.ok(type.includes('Hockey English')?choices.length===4:[3,4].includes(choices.length),'Unexpected mission answer count: '+type);
    assert.equal(new Set(choices.map(x=>x.trim())).size,choices.length,'Duplicate mission answers');
    assert.ok(choices.every(x=>x.trim()),'Empty mission answer');
-   await page.locator('#mixedMissionArea .scenarioChoice').first().click();
+   await page.locator('#mixedMissionArea .scenarioChoice').first().evaluate(b=>{b.click();b.click()});
    await page.waitForTimeout(120);
    const next=page.locator('#mixedMissionArea button.primary').last();
-   await next.click();
+   await next.evaluate(b=>{b.click();b.click()});
   }
   await assert.doesNotReject(()=>page.locator('#mixedMissionArea').getByText(/Mission geschafft: /).waitFor());
   await page.getByRole('button',{name:/Meinen Lernfortschritt ansehen/}).click();
@@ -59,8 +61,8 @@ try{
   await page.locator('#scenarioTopic').selectOption('kids');
   await page.locator('#scenarioStart').click();
   for(let n=0;n<3;n++){
-   await page.locator('#scenarioArea button:not(.primary)').first().click();
-   await page.locator('#scenarioArea button.primary').last().click();
+   await page.locator('#scenarioArea button:not(.primary)').first().evaluate(b=>{b.click();b.click()});
+   await page.locator('#scenarioArea button.primary').last().evaluate(b=>{b.click();b.click()});
   }
   await page.locator('[data-tab="progress"]').click();
   assert.match(await page.locator('#learningDashboard').innerText(),/Situationsverständnis/);
@@ -90,7 +92,15 @@ try{
   await page.locator('#restore').setInputFiles(path);
   await page.waitForFunction(()=>document.body.innerText.includes('Datensicherung wiederhergestellt.'));
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('ms31_reviews_v1'))['Seal the post!'].step),2);
+  const before=await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort()));
+  await page.locator('#restore').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{broken')});
+  await page.waitForFunction(()=>document.body.innerText.includes('Import fehlgeschlagen:'));
+  assert.equal(await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),before,'Malformed import must not change storage');
+  await page.locator('#restore').setInputFiles({name:'invalid-record.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...backup,tasks:[999]}))});
+  await page.waitForFunction(()=>document.getElementById('restore').value==='');
+  assert.equal(await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),before,'Invalid records must not change storage');
   assert.deepEqual(errors,[],'No errors after backup restore');
+  console.log('PASS: duplicate clicks, invalid imports, backup preservation');
   await context.close();
   console.log('PASS: '+viewport.width+'px mission, vocabulary quiz, scenario, persistence, dashboard filters, no runtime errors');
  }
