@@ -32,6 +32,12 @@ try{
     const expected=vocabulary.basics.slice(0,4).map(x=>x[0]).sort();
     if(JSON.stringify(actual)!==JSON.stringify(expected))errors.push('Due vocabulary must be prioritized');
    }finally{reviewState=original;}
+   const target=kidsScenarios[0];
+   tacticalRecord(target.q,false);
+   if(tacticalSelection(kidsScenarios,1)[0]!==target)errors.push('Incorrect tactical question must be prioritized');
+   tacticalRecord(target.q,true);
+   if(tacticalPractice.get(target.q).needsReview)errors.push('Correct retry must clear review flag');
+   tacticalPractice.clear();
    mixedCancel();return errors;
   });
   assert.deepEqual(content,[],'Learning content integrity');
