@@ -1,4 +1,4 @@
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 
@@ -8,7 +8,7 @@ const base='http://127.0.0.1:8765/index.html';
 let browser;
 try{
  await wait(1200);
- browser=await chromium.launch({headless:true});
+ browser=await (process.env.BROWSER==='webkit'?webkit:chromium).launch({headless:true});
  for(const viewport of [{width:390,height:844},{width:1280,height:800}]){
   const context=await browser.newContext({viewport,serviceWorkers:'block'});
   const page=await context.newPage();
@@ -16,8 +16,13 @@ try{
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base,{waitUntil:'load'});
   await page.locator('#dailyMissionLaunch').click();
-  assert.equal(await page.locator('#mixedMissionArea .scenarioChoice').count(),4,'Mission must show four options');
+
   for(let n=0;n<8;n++){
+   const choices=await page.locator('#mixedMissionArea .scenarioChoice').allTextContents();
+   const type=await page.locator('#mixedMissionArea h4').innerText();
+   assert.ok(type.includes('Hockey English')?choices.length===4:[3,4].includes(choices.length),'Unexpected mission answer count: '+type);
+   assert.equal(new Set(choices.map(x=>x.trim())).size,choices.length,'Duplicate mission answers');
+   assert.ok(choices.every(x=>x.trim()),'Empty mission answer');
    await page.locator('#mixedMissionArea .scenarioChoice').first().click();
    await page.waitForTimeout(120);
    const next=page.locator('#mixedMissionArea button.primary').last();
