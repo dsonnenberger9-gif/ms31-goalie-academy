@@ -161,6 +161,15 @@ try{
  await offlinePage.goto(base);
  if(await offlinePage.evaluate(()=> 'serviceWorker' in navigator)){
   await offlinePage.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:20000});
+  const manifest=await offlinePage.evaluate(async()=>{const link=document.querySelector('link[rel="manifest"]');const url=new URL(link.href);const m=await (await fetch(url)).json();const assets=await Promise.all(m.icons.map(async i=>(await fetch(new URL(i.src,url))).ok));return {display:m.display,start:new URL(m.start_url,url).href,scope:new URL(m.scope,url).href,assets};});
+  assert.equal(manifest.display,'standalone');assert.equal(manifest.start,base);assert.ok(manifest.start.startsWith(manifest.scope));assert.ok(manifest.assets.every(Boolean),'Manifest icons accessible');
+  await offlinePage.evaluate(()=>{localStorage.setItem('ms31_reviews_v1',JSON.stringify({'Seal the post!':{step:2,due:Date.now()+86400000}}));return caches.open('ms31-academy-legacy-test');});
+  // Simulate an old cache and verify the current worker's activation cleanup.
+  await offlinePage.evaluate(async()=>{const registration=await navigator.serviceWorker.ready;await registration.unregister();});
+  await offlinePage.reload();
+  await offlinePage.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return !!r?.active&&!(await caches.keys()).includes('ms31-academy-legacy-test');},{},{timeout:20000});
+  assert.equal(await offlinePage.evaluate(()=>JSON.parse(localStorage.getItem('ms31_reviews_v1'))['Seal the post!'].step),2,'Worker replacement preserves learning data');
+  await offlinePage.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:20000});
   await offline.setOffline(true);
   await offlinePage.reload({waitUntil:'load'});
   assert.equal(await offlinePage.locator('#dailyMissionLaunch').isVisible(),true,'Offline start');
