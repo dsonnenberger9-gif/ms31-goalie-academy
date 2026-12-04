@@ -9,7 +9,7 @@ let browser;
 try{
  await wait(1200);
  browser=await (process.env.BROWSER==='webkit'?webkit:chromium).launch({headless:true});
- for(const viewport of [{width:390,height:844},{width:1280,height:800}]){
+ for(const viewport of [{width:320,height:568},{width:390,height:844},{width:768,height:1024},{width:1280,height:800}]){
   const context=await browser.newContext({viewport,serviceWorkers:'block'});
   const page=await context.newPage();
   const errors=[];
@@ -23,6 +23,7 @@ try{
    await page.locator('[data-tab="'+tab+'"]').click();
    assert.equal(await page.locator('main section#'+tab).isVisible(),true,'Secondary section reachable');
    assert.equal(await page.locator('#navMore').getAttribute('open'),null,'Menu closes after navigation');
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No horizontal overflow in '+tab);
   }
   await page.locator('[data-tab="start"]').click();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No horizontal page overflow on start');
@@ -34,6 +35,7 @@ try{
    assert.ok(type.includes('Hockey English')?choices.length===4:[3,4].includes(choices.length),'Unexpected mission answer count: '+type);
    assert.equal(new Set(choices.map(x=>x.trim())).size,choices.length,'Duplicate mission answers');
    assert.ok(choices.every(x=>x.trim()),'Empty mission answer');
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No horizontal overflow in mission');
    await page.locator('#mixedMissionArea .scenarioChoice').first().evaluate(b=>{b.click();b.click()});
    await page.waitForTimeout(120);
    const next=page.locator('#mixedMissionArea button.primary').last();
