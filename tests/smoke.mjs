@@ -29,8 +29,8 @@ try{
   await page.locator('#navMore summary').click();
   await page.locator('[data-tab="parents"]').click();
   assert.equal(await page.locator('#parents h2').innerText(),'Einstellungen');
-  assert.equal(await page.locator('#videoFile').isVisible(),false,'Trainer video controls hidden');
-  assert.equal(await page.locator('#coachSave').isVisible(),false,'Trainer coaching controls hidden');
+  assert.equal(await page.locator('#videoFile').count(),0,'Trainer video controls removed');
+  assert.equal(await page.locator('#coachSave').count(),0,'Trainer coaching controls removed');
   assert.equal(await page.locator('#backup').isVisible(),true,'Backup remains accessible');
   await page.locator('[data-tab="start"]').click();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No horizontal page overflow on start');
