@@ -1,4 +1,4 @@
-const CACHE='ms31-academy-v14-8-rc4';
+const CACHE='ms31-academy-v14-9-test1';
 const SHELL_NETWORK_TIMEOUT_MS=2500;
 const FILES=['./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png','./icon-maskable-512.png'];
 const ASSETS=FILES.map(file=>new URL(file,self.registration.scope).href);

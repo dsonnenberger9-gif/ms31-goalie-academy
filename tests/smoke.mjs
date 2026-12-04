@@ -43,7 +43,7 @@ try{
    if(weeks[0].correct!==4||weeks[1].correct!==6||weeks[1].rounds!==1)errors.push('Calendar week boundary');
    const terms=new Set();
    for(const [term,meaning] of vocabulary.basics){if(terms.has(term)||!term.trim()||!meaning.trim())errors.push('Vocabulary: '+term);terms.add(term)}
-   for(const pool of [kidsScenarios,scenarios,realisticScenarios,advancedScenarios])for(const x of pool){
+   for(const pool of [kidsScenarios,scenarios,realisticScenarios,advancedScenarios,u13Round])for(const x of pool){
     if(!x.q?.trim()||!x.why?.trim()||!Array.isArray(x.a)||x.a.length<3||new Set(x.a).size!==x.a.length||!Number.isInteger(x.right)||x.right<0||x.right>=x.a.length)errors.push('Scenario: '+x.q);
    }
    for(let i=0;i<20;i++){mixedStart();const questions=mixedItems.filter(x=>x.type==='Hockey English').map(x=>x.question);if(questions.length!==4||new Set(questions).size!==4)errors.push('Duplicate mission vocabulary')}
@@ -63,7 +63,7 @@ try{
    tacticalRecord(target.q,true);
    if(tacticalPractice.get(target.q).needsReview)errors.push('Correct retry must clear review flag');
    tacticalPractice.clear();localStorage.removeItem(tacticalKey);
-   mixedCancel();return errors;
+   mixedCancel();clearMixedDraft();mixedItems=[];mixedAnswers=[];mixedAt=0;mixedRoundId='';mixedHome();return errors;
   });
   assert.deepEqual(content,[],'Learning content integrity');
   const timing=await page.evaluate(()=>{const n=performance.getEntriesByType('navigation')[0];return {domReady:n.domContentLoadedEventEnd,load:n.loadEventEnd,transfer:n.transferSize}});
@@ -92,7 +92,7 @@ try{
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No horizontal page overflow on start');
   const savedBeforeNav=await page.evaluate(()=>JSON.stringify({...localStorage}));
   await activate(page.locator('[data-open-learning="iq"]'));
-  assert.equal(await page.locator('[data-learning-panel="iq"]').isVisible(),true,'Goalie IQ in one tap from Start');
+  assert.equal(await page.locator('#u13Start').isVisible(),true,'Goalie IQ in one tap from Start');
   assert.equal(await page.locator('#learningPicker').isVisible(),false,'Hide the picker while training');
   assert.equal(await page.locator('[data-learning-panel="rink"]').isVisible(),false,'Only the chosen activity is visible');
   assert.equal(await page.locator('[data-tab="english"]').getAttribute('aria-current'),'page','Direct links mark Lernen as current');
@@ -126,11 +126,68 @@ try{
    assert.ok(choices.every(x=>x.trim()),'Empty mission answer');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No horizontal overflow in mission');
    await page.locator('#mixedMissionArea .scenarioChoice').first().evaluate(b=>{b.click();b.click()});
+   if(n===0&&viewport.width===390){
+    const answered=await page.locator('#mixedMissionArea').innerText();
+    const saved=await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort()));
+    await page.reload();
+    assert.match(await page.locator('#dailyMissionLaunch').innerText(),/fortsetzen/);
+    await activate(page.locator('#dailyMissionLaunch'));
+    assert.equal(await page.locator('#mixedMissionArea').innerText(),answered,'Reload preserves the selected answer, feedback and order');
+    assert.equal(await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),saved,'Restoring a draft does not replay review scoring');
+    assert.equal(await page.locator('#mixedMissionArea .scenarioChoice:disabled').count(),choices.length);
+   }
    await page.waitForTimeout(120);
    const next=page.locator('#mixedMissionArea button.primary').last();
    await next.evaluate(b=>{b.click();b.click()});
   }
   await assert.doesNotReject(()=>page.locator('#mixedMissionArea').getByText(/Mission geschafft: /).waitFor());
+  assert.equal(await page.evaluate(()=>localStorage.getItem(mixedDraftKey)),null,'Finished mission clears the local draft');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(mixedHistoryKey)).length),1,'A resumed mission is scored only once');
+  if(viewport.width===390){
+   const practice=await browser.newContext({viewport,hasTouch:true,serviceWorkers:'block'});
+   try{
+    const learner=await practice.newPage();
+    await learner.goto(base);
+    await learner.locator('[data-open-learning="iq"]').tap();
+    await learner.locator('#u13Start').tap();
+    const seen=new Set();
+    for(let i=0;i<3;i++){
+     await learner.waitForFunction(n=>document.querySelector('#scenarioArea h3')?.textContent.startsWith('Situation '+n+'/3'),i+1);
+     const round=learner.locator('#scenarioArea');
+     const prompt=(await round.locator('h3').innerText()).split(': ').slice(1).join(': ');
+     seen.add(prompt);
+     const answer=await learner.evaluate(text=>{const scene=u13Round.find(q=>q.q===text);return scene.a[scene.right]},prompt);
+     await round.getByRole('button',{name:answer,exact:true}).tap();
+     assert.match(await round.innerText(),/Richtig\./);
+     await round.locator('button.primary').tap();
+    }
+    assert.equal(seen.size,3,'Three distinct U13 scenarios');
+    assert.match(await learner.locator('#scenarioArea').innerText(),/3 von 3 richtig/);
+    await learner.locator('[data-tab="start"]').tap();
+    await learner.locator('[data-open-learning="english"]').tap();
+    await learner.evaluate(()=>{
+     if(!('speechSynthesis' in window))Object.defineProperty(window,'speechSynthesis',{value:{}});
+     if(!('SpeechSynthesisUtterance' in window))Object.defineProperty(window,'SpeechSynthesisUtterance',{value:class{}});
+     window.spokenForTest=[];
+     speakEnglish=(phrase,rate)=>window.spokenForTest.push({phrase,rate});
+    });
+    await learner.locator('#listenSpeed').selectOption('0.8');
+    await learner.locator('#matchEnglishStart').tap();
+    assert.equal(await learner.locator('#listenDifficulty').inputValue(),'game-calls');
+    assert.match(await learner.locator('#listenArea h3').innerText(),/Kommando 1\/5/);
+    await learner.locator('#listenReplay').tap();
+    const heard=await learner.evaluate(()=>window.spokenForTest);
+    assert.deepEqual(heard,[heard[0],heard[0]],'Replay dispatches the same phrase and rate');
+    assert.equal(heard[0].rate,0.8);
+    assert.equal(await learner.evaluate(phrase=>gameCalls.some(([term])=>term===phrase),heard[0].phrase),true);
+    const activity=await learner.evaluate(()=>localStorage.getItem('ms31_activity_history_v1'));
+    await learner.evaluate(()=>localStorage.setItem(mixedDraftKey,JSON.stringify({id:'ms31-invalid-test-id',at:7,items:[],answers:[]})));
+    await learner.reload();
+    assert.match(await learner.locator('#dailyMissionLaunch').innerText(),/starten/,'A malformed draft does not block a fresh mission');
+    assert.equal(await learner.evaluate(()=>localStorage.getItem('ms31_activity_history_v1')),activity,'Discarding a malformed draft preserves saved activity');
+   }finally{await practice.close();}
+   console.log('PASS: U13 round, persistent mission draft and English game-call playback control');
+  }
   await page.getByRole('button',{name:/Meinen Lernfortschritt ansehen/}).click();
   assert.match(await page.locator('#missionProgressSummary').innerText(),/1 abgeschlossene Mission/);
   assert.match(await page.locator('#learningDashboard').innerText(),/Tagesmissionen/);
