@@ -40,22 +40,36 @@ try{
  });
  served=shipped;
  // Reopen online once; do not use the legacy cache-reset button.
- await page.evaluate(async()=>{await (await navigator.serviceWorker.ready).update()});
- await page.waitForFunction(async key=>{
+ // Cache population happens during installation, before this worker can control
+ // a page. Wait for takeover before simulating a normal online reopen.
+ await page.evaluate(async()=>{
+  const worker=navigator.serviceWorker;
+  const previous=worker.controller;
+  const reg=await worker.ready;
+  await reg.update();
+  const limit=Date.now()+15000;
+  while(worker.controller===previous||worker.controller?.state!=='activated'){
+   if(Date.now()>limit)throw Error('Release worker did not take control');
+   await new Promise(resolve=>setTimeout(resolve,50));
+  }
+ });
+ await page.waitForFunction(async ({previous,key})=>{
   const names=await caches.keys();
-  if(!names.includes('not-ms31'))return false;
+  if(!names.includes('not-ms31')||names.includes(previous))return false;
   const url=new URL('index.html',location.href);
   return !!(await caches.match(url,{cacheName:key}));
- },cache);
- await page.reload({waitUntil:'load'});
- assert.match(await page.locator('body').innerText(),/Version 14\.9/);
- await page.waitForFunction(()=>navigator.serviceWorker.controller?.state==='activated');
- assert.equal(await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),seed,'Upgrade preserves previous progress');
- await page.locator('#dailyMissionLaunch').tap();
- await page.locator('#mixedMissionArea .scenarioChoice').first().tap();
- const draft=await page.locator('#mixedMissionArea').innerText();
- await context.setOffline(true);
+ },{previous:knownLiveCache,key:cache},{polling:100});
  await page.close();
+ const reopened=await context.newPage();
+ await reopened.goto(app,{waitUntil:'load'});
+ assert.match(await reopened.locator('body').innerText(),/Version 14\.9/);
+ await reopened.waitForFunction(()=>navigator.serviceWorker.controller?.state==='activated',null,{polling:100});
+ assert.equal(await reopened.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),seed,'Upgrade preserves previous progress');
+ await reopened.locator('#dailyMissionLaunch').tap();
+ await reopened.locator('#mixedMissionArea .scenarioChoice').first().tap();
+ const draft=await reopened.locator('#mixedMissionArea').innerText();
+ await context.setOffline(true);
+ await reopened.close();
  const cold=await context.newPage();
  await cold.goto(app);
  assert.match(await cold.locator('#dailyMissionLaunch').innerText(),/fortsetzen/);
