@@ -23,7 +23,8 @@ try{
    await page.locator('[data-tab="'+tab+'"]').click();
    assert.equal(await page.locator('main section#'+tab).isVisible(),true,'Secondary section reachable');
    assert.equal(await page.locator('#navMore').getAttribute('open'),null,'Menu closes after navigation');
-   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No horizontal overflow in '+tab);
+   const overflow=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,offenders:[...document.querySelectorAll('main section:not([hidden]) *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,12).map(e=>({tag:e.tagName,id:e.id,width:Math.round(e.getBoundingClientRect().width)}))}));
+   assert.ok(overflow.scroll<=overflow.width,'No horizontal overflow in '+tab+' '+JSON.stringify(overflow));
   }
   await page.locator('[data-tab="start"]').click();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No horizontal page overflow on start');
