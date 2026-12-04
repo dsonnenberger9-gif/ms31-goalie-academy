@@ -15,6 +15,15 @@ try{
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base,{waitUntil:'load'});
+  assert.equal(await page.locator('#nav > button').count(),4,'Four primary navigation buttons');
+  for(const tab of ['mental','parents','skills','recovery']){
+   await page.locator('#navMore summary').click();
+   await page.locator('[data-tab="'+tab+'"]').click();
+   assert.equal(await page.locator('main section#'+tab).isVisible(),true,'Secondary section reachable');
+   assert.equal(await page.locator('#navMore').getAttribute('open'),null,'Menu closes after navigation');
+  }
+  await page.locator('[data-tab="start"]').click();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No horizontal page overflow on start');
   await page.locator('#dailyMissionLaunch').click();
 
   for(let n=0;n<8;n++){
