@@ -1,16 +1,28 @@
 import { chromium, webkit } from 'playwright';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { once } from 'node:events';
 
-const server=spawn('python3',['-m','http.server','8765','--bind','127.0.0.1'],{stdio:'ignore'});
-const wait=ms=>new Promise(r=>setTimeout(r,ms));
-const base='http://127.0.0.1:8765/index.html';
+const assets=new Map([['index.html','text/html'],['sw.js','text/javascript'],['manifest.webmanifest','application/manifest+json'],...['icon-192.png','icon-512.png','apple-touch-icon.png','icon-maskable-512.png'].map(file=>[file,'image/png'])]);
+let legacyWorker=false;
+const server=createServer(async(req,res)=>{
+ const file=new URL(req.url,'http://localhost').pathname.split('/').pop()||'index.html';
+ if(!assets.has(file)){res.writeHead(404).end();return;}
+ try{
+  let body=await readFile(new URL('../'+file,import.meta.url));
+  if(file==='sw.js'&&legacyWorker)body=body.toString().replace(/const CACHE='[^']+';/,"const CACHE='ms31-academy-legacy-test';");
+  res.writeHead(200,{'Content-Type':assets.get(file),'Cache-Control':'no-store'}).end(body);
+ }catch{res.writeHead(500).end();}
+});
 let browser;
 try{
- await wait(1200);
+ server.listen(0,'127.0.0.1');
+ await once(server,'listening');
+ const base='http://127.0.0.1:'+server.address().port+'/index.html';
  browser=await (process.env.BROWSER==='webkit'?webkit:chromium).launch({headless:true});
  for(const viewport of [{width:320,height:568},{width:390,height:844},{width:768,height:1024},{width:1280,height:800}]){
-  const context=await browser.newContext({viewport,serviceWorkers:'block'});
+  const context=await browser.newContext({viewport,hasTouch:viewport.width<=390,serviceWorkers:'block'});
   const page=await context.newPage();
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -48,9 +60,14 @@ try{
   const timing=await page.evaluate(()=>{const n=performance.getEntriesByType('navigation')[0];return {domReady:n.domContentLoadedEventEnd,load:n.loadEventEnd,transfer:n.transferSize}});
   console.log('PERF '+viewport.width+'px '+JSON.stringify(timing));
   assert.equal(await page.locator('#nav > button').count(),4,'Four primary navigation buttons');
+  for(const control of await page.locator('#nav > button, #navMore summary').all()){
+   const size=await control.boundingBox();
+   assert.ok(size?.height>=44&&size.width>=44,'Primary navigation meets 44×44 touch target');
+  }
+  const activate=locator=>viewport.width<=390?locator.tap():locator.click();
   for(const tab of ['mental','parents','skills','recovery']){
-   await page.locator('#navMore summary').click();
-   await page.locator('[data-tab="'+tab+'"]').click();
+   await activate(page.locator('#navMore summary'));
+   await activate(page.locator('[data-tab="'+tab+'"]'));
    assert.equal(await page.locator('main section#'+tab).isVisible(),true,'Secondary section reachable');
    assert.equal(await page.locator('#navMore').getAttribute('open'),null,'Menu closes after navigation');
    const overflow=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,offenders:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1 || (e.clientWidth>0 && e.scrollWidth>e.clientWidth+2 && getComputedStyle(e).overflowX==='visible')).slice(0,12).map(e=>({tag:e.tagName,id:e.id,width:Math.round(e.getBoundingClientRect().width)}))}));
@@ -151,31 +168,66 @@ try{
   await page.waitForFunction(()=>document.getElementById('restore').value==='');
   assert.equal(await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),before,'Invalid tactical records must not change storage');
   assert.equal(await page.evaluate(()=>tacticalPractice.get(kidsScenarios[0].q)?.needsReview),true,'Tactical review restored');
+  await page.locator('#restore').setInputFiles({name:'legacy-v3.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({format:'ms31-backup',version:3,tasks:[1],entries:[],known:[],checks:[]}))});
+  await page.waitForFunction(()=>document.getElementById('restore').value==='');
+  const migrated=await page.evaluate(()=>Object.fromEntries(Object.entries(localStorage)));
+  const expected=Object.fromEntries(JSON.parse(before));
+  assert.equal(migrated.ms31_tasks_v1,'[1]','Legacy backup restores supplied fields');
+  for(const key of Object.keys(expected).filter(key=>!['ms31_tasks_v1','ms31_entries_v1','ms31_vocab_known_v1','ms31_checks_v1'].includes(key))){
+   assert.equal(migrated[key],expected[key],'Legacy backup preserves '+key);
+  }
   assert.deepEqual(errors,[],'No errors after backup restore');
   console.log('PASS: duplicate clicks, invalid imports, backup preservation');
   await context.close();
   console.log('PASS: '+viewport.width+'px mission, vocabulary quiz, scenario, persistence, dashboard filters, no runtime errors');
  }
+ legacyWorker=true;
  const offline=await browser.newContext({serviceWorkers:'allow'});
  const offlinePage=await offline.newPage();
  await offlinePage.goto(base);
- if(await offlinePage.evaluate(()=> 'serviceWorker' in navigator)){
+ assert.ok(await offlinePage.evaluate(()=> 'serviceWorker' in navigator),'Service workers required for PWA regression');
+ {
   await offlinePage.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:20000});
   const manifest=await offlinePage.evaluate(async()=>{const link=document.querySelector('link[rel="manifest"]');const url=new URL(link.href);const m=await (await fetch(url)).json();const assets=await Promise.all(m.icons.map(async i=>(await fetch(new URL(i.src,url))).ok));return {display:m.display,start:new URL(m.start_url,url).href,scope:new URL(m.scope,url).href,assets};});
   assert.equal(manifest.display,'standalone');assert.equal(manifest.start,base);assert.ok(manifest.start.startsWith(manifest.scope));assert.ok(manifest.assets.every(Boolean),'Manifest icons accessible');
-  await offlinePage.evaluate(()=>{localStorage.setItem('ms31_reviews_v1',JSON.stringify({'Seal the post!':{step:2,due:Date.now()+86400000}}));return caches.open('ms31-academy-legacy-test');});
-  // Simulate an old cache and verify the current worker's activation cleanup.
-  await offlinePage.evaluate(async()=>{const registration=await navigator.serviceWorker.ready;await registration.unregister();});
-  await offlinePage.reload();
-  await offlinePage.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return !!r?.active&&!(await caches.keys()).includes('ms31-academy-legacy-test');},{},{timeout:20000});
-  assert.equal(await offlinePage.evaluate(()=>JSON.parse(localStorage.getItem('ms31_reviews_v1'))['Seal the post!'].step),2,'Worker replacement preserves learning data');
+  const saved=await offlinePage.evaluate(async()=>{
+   if(!(await caches.keys()).includes('ms31-academy-legacy-test'))throw new Error('Legacy worker did not populate its cache');
+   await caches.open('unrelated-app-test');
+   localStorage.setItem('ms31_reviews_v1',JSON.stringify({'Seal the post!':{step:2,due:Date.now()+86400000}}));
+   tacticalRecord(kidsScenarios[0].q,false);
+   return JSON.stringify(Object.entries(localStorage).sort());
+  });
+  legacyWorker=false;
+  await offlinePage.evaluate(async()=>{
+   const controller=navigator.serviceWorker.controller;
+   const changed=new Promise(resolve=>navigator.serviceWorker.addEventListener('controllerchange',()=>resolve(true),{once:true}));
+   await (await navigator.serviceWorker.ready).update();
+   if(navigator.serviceWorker.controller===controller&&!(await Promise.race([changed,new Promise(resolve=>setTimeout(resolve,15000,false))])))throw new Error('Updated worker did not take control');
+  });
+  const cacheNames=await offlinePage.evaluate(async()=>{
+   const deadline=Date.now()+15000;
+   do{
+    const names=await caches.keys();
+    if(!names.includes('ms31-academy-legacy-test'))return names;
+    await new Promise(resolve=>setTimeout(resolve,50));
+   }while(Date.now()<deadline);
+   throw new Error('Legacy cache survived worker takeover');
+  });
+  assert.ok(cacheNames.includes('unrelated-app-test')&&cacheNames.some(k=>k.startsWith('ms31-academy-')),'Unrelated and current caches retained: '+cacheNames.join(', '));
+  assert.equal(await offlinePage.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),saved,'Worker replacement preserves learning data');
   await offlinePage.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:20000});
+  await Promise.all([
+   offlinePage.waitForURL(url=>url.searchParams.has('ms31'),{waitUntil:'load'}),
+   offlinePage.locator('#ms31Update').click()
+  ]);
+  assert.deepEqual((await offlinePage.evaluate(()=>caches.keys())).sort(),cacheNames.sort(),'Manual refresh does not delete the offline cache');
   await offline.setOffline(true);
   await offlinePage.reload({waitUntil:'load'});
+  assert.equal(await offlinePage.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),saved,'Offline reload preserves learning data');
   assert.equal(await offlinePage.locator('#dailyMissionLaunch').isVisible(),true,'Offline start');
   await offlinePage.locator('#dailyMissionLaunch').click();
   assert.ok(await offlinePage.locator('#mixedMissionArea .scenarioChoice').count()>=3,'Offline quiz usable');
   console.log('PASS: offline launch and quiz');
- }else{console.log('SKIP: service workers unavailable in this browser environment');}
+ }
  await offline.close();
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();server.close()}
