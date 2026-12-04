@@ -17,6 +17,7 @@ try{
   await page.goto(base,{waitUntil:'load'});
   const content=await page.evaluate(()=>{
    const errors=[];
+   const voices=rankEnglishVoices([{name:'UK',lang:'en-GB'},{name:'US',lang:'en-US'},{name:'Canada',lang:'en-CA'}]);if(voices.map(v=>v.lang).join(',')!=='en-US,en-CA,en-GB'||speakEnglish(' ')!==false)errors.push('Speech ranking or empty input');
    const weeks=weeklyLearningSummary([{date:'2026-11-29',score:4,count:8},{date:'2026-11-30',score:6,count:8},{date:'2026-12-07',score:8,count:8}],new Date(2026,11,4));
    if(weeks[0].correct!==4||weeks[1].correct!==6||weeks[1].rounds!==1)errors.push('Calendar week boundary');
    const terms=new Set();
