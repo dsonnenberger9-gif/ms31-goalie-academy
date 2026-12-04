@@ -44,7 +44,28 @@ Object.assign(vocabulary,{
 // Alle vorhandenen Begriffe stehen auch in der Grundlagen-Lernstufe zur Verfügung.
 vocabulary.basics=[...new Map(Object.values(vocabulary).flat().map(item=>[item[0],item])).values()];
 let vocabKnown=read('ms31_vocab_known_v1',[]),flashIndex=0,flashShown=false,quizQuestions=[],quizAt=0,quizScore=0,quizAnswered=false;
-if(!Array.isArray(vocabKnown))vocabKnown=[];const allowedTerms=new Set([...Object.values(vocabulary).flat().map(x=>x[0]),'Watch the puck!','Stay square!','Cover the rebound!','Get back to your post!','Keep your stick on the ice!','Track the puck!','Protect the short side!','Communicate with your defense!','Stay ready for the shot!','Control the rebound!']);vocabKnown=vocabKnown.filter(x=>typeof x==='string'&&allowedTerms.has(x));
+if(!Array.isArray(vocabKnown))vocabKnown=[];const advancedCalls=[
+ ["Head up!","Kopf hoch – behalte das Spiel im Blick!"],
+ ["Stay with the puck!","Bleib mit deiner Aufmerksamkeit beim Puck!"],
+ ["Seal the post!","Dichte den Pfosten ab!"],
+ ["Find the puck!","Finde den Puck!"],
+ ["Reset!","Sammle dich und werde wieder spielbereit!"],
+ ["Watch the back door!","Achte auf den freien Gegenspieler am langen Pfosten!"],
+ ["Leave it!","Lass den Puck liegen!"],
+ ["Play it!","Spiel den Puck!"],
+ ['Watch the puck!','Behalte den Puck im Blick!'],
+ ['Stay square!','Bleib frontal zur Puckposition ausgerichtet!'],
+ ['Cover the rebound!','Sichere den Abpraller!'],
+ ['Get back to your post!','Zurück an deinen Pfosten!'],
+ ['Keep your stick on the ice!','Halte den Schläger auf dem Eis!'],
+ ['Track the puck!','Verfolge den Puck mit den Augen!'],
+ ['Protect the short side!','Mach die kurze Ecke zu!'],
+ ['Communicate with your defense!','Sprich mit deinen Verteidigern!'],
+ ['Stay ready for the shot!','Sei bereit für den Schuss!'],
+ ['Control the rebound!','Kontrolliere den Abpraller!']
+];
+const allowedTerms=new Set([...Object.values(vocabulary).flat().map(x=>x[0]),'Watch the puck!','Stay square!','Cover the rebound!','Get back to your post!','Keep your stick on the ice!','Track the puck!','Protect the short side!','Communicate with your defense!','Stay ready for the shot!','Control the rebound!']);
+for(const [term] of advancedCalls)allowedTerms.add(term);vocabKnown=vocabKnown.filter(x=>typeof x==='string'&&allowedTerms.has(x));
 let flashQueue=null;function vocabItems(){return flashQueue&&flashQueue.length?flashQueue:vocabulary[document.getElementById('vocabLevel').value]}
 let reviewState=read('ms31_reviews_v1',{});if(!reviewState||typeof reviewState!=='object'||Array.isArray(reviewState))reviewState={};reviewState=Object.fromEntries(Object.entries(reviewState).filter(([k,v])=>allowedTerms.has(k)&&v&&Number.isInteger(v.step)&&v.step>=0&&v.step<=4&&Number.isFinite(v.due)&&v.due>=0));
 function updateReview(term,correct){if(!correct){const previousKnown=vocabKnown.slice();vocabKnown=vocabKnown.filter(x=>x!==term);if(!safeSave('ms31_vocab_known_v1',vocabKnown))vocabKnown=previousKnown}const old=reviewState[term]||{};const step=correct?Math.min(4,(Number.isInteger(old.step)?old.step:0)+1):0;const days=[0,1,3,7,14][step];const previous=reviewState[term];reviewState[term]={step,due:Date.now()+days*86400000};if(!safeSave('ms31_reviews_v1',reviewState)){if(previous===undefined)delete reviewState[term];else reviewState[term]=previous}}
@@ -696,26 +717,7 @@ function speakEnglish(phrase,rate=0.96){
  }catch(e){showToast('Sprachausgabe konnte nicht gestartet werden.');return false;}
 }
 speakCardBtn.onclick=()=>speakEnglish(vocabItems()[flashIndex%vocabItems().length][0]);
-const advancedCalls=[
- ["Head up!","Kopf hoch – behalte das Spiel im Blick!"],
- ["Stay with the puck!","Bleib mit deiner Aufmerksamkeit beim Puck!"],
- ["Seal the post!","Dichte den Pfosten ab!"],
- ["Find the puck!","Finde den Puck!"],
- ["Reset!","Sammle dich und werde wieder spielbereit!"],
- ["Watch the back door!","Achte auf den freien Gegenspieler am langen Pfosten!"],
- ["Leave it!","Lass den Puck liegen!"],
- ["Play it!","Spiel den Puck!"],
- ['Watch the puck!','Behalte den Puck im Blick!'],
- ['Stay square!','Bleib frontal zur Puckposition ausgerichtet!'],
- ['Cover the rebound!','Sichere den Abpraller!'],
- ['Get back to your post!','Zurück an deinen Pfosten!'],
- ['Keep your stick on the ice!','Halte den Schläger auf dem Eis!'],
- ['Track the puck!','Verfolge den Puck mit den Augen!'],
- ['Protect the short side!','Mach die kurze Ecke zu!'],
- ['Communicate with your defense!','Sprich mit deinen Verteidigern!'],
- ['Stay ready for the shot!','Sei bereit für den Schuss!'],
- ['Control the rebound!','Kontrolliere den Abpraller!']
-];
+
 let listeningPool=[],listening=[],listenAt=0,listenScore=0,listenAnswered=false,listenRecorded=false;
 const replay=document.getElementById('listenReplay');
 function listenSpeak(){
