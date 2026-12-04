@@ -817,12 +817,13 @@ function renderSkills(){const d=skillDefinitions.find(x=>x.id===skillSelect.valu
 skillSelect.onchange=()=>{document.getElementById('skillFeedback').textContent='';renderSkills()};
 document.getElementById('skillSave').onclick=()=>{const id=skillSelect.value,stage=Number(document.getElementById('skillStage').value),observer=document.getElementById('skillObserver').value,note=document.getElementById('skillEvidence').value.trim();if(!skillIds.has(id)||!Number.isInteger(stage)||stage<0||stage>3||!['self','coach'].includes(observer)||note.length>240)return;const record={id,stage,observer,note,date:new Date().toISOString().slice(0,10)};const next=[...skillRecords,record].slice(-100);if(safeSave('ms31_skills_v1',next)){skillRecords=next;document.getElementById('skillEvidence').value='';document.getElementById('skillFeedback').textContent='Beobachtung gespeichert.';renderSkills();renderLearningDashboard()}else document.getElementById('skillFeedback').textContent='Nicht gespeichert: Bitte Speicher prüfen.'};
 renderSkills();
+const dashboardTerms=[...new Set(Object.values(vocabulary).flat().map(x=>x[0]))];
 function renderLearningDashboard(){
  const root=document.getElementById('learningDashboard'),trend=document.getElementById('quizTrend');
  if(!root||!trend)return;
- root.replaceChildren();trend.replaceChildren();
- const all=Object.values(vocabulary).flat(),unique=[...new Set(all.map(x=>x[0]))];
- const learned=unique.filter(term=>vocabKnown.includes(term)).length;
+ const cards=document.createDocumentFragment();root.replaceChildren();trend.replaceChildren();
+ const unique=dashboardTerms,knownSet=new Set(vocabKnown);
+ const learned=unique.filter(term=>knownSet.has(term)).length;
  const due=unique.filter(term=>!reviewState[term]||!Number.isFinite(reviewState[term].due)||reviewState[term].due<=Date.now()).length;
  const history=Array.isArray(dailyQuiz.history)?dailyQuiz.history.filter(h=>h&&Number.isInteger(h.count)&&h.count>0&&Number.isInteger(h.score)&&h.score>=0&&h.score<=h.count):[];
  const statsLimit=document.getElementById('statsWindow').value;const recent=statsLimit==='all'?history:history.slice(-Number(statsLimit)),correct=recent.reduce((sum,h)=>sum+h.score,0),total=recent.reduce((sum,h)=>sum+h.count,0);
@@ -849,8 +850,9 @@ function renderLearningDashboard(){
   const card=document.createElement('div');card.className='panel';card.style.margin='0';
   const head=document.createElement('b');head.textContent=title;
   const big=document.createElement('p');big.textContent=value;big.style.cssText='font-size:clamp(20px,5vw,28px);font-weight:750;margin:8px 0';
-  const note=document.createElement('small');note.textContent=description;card.append(head,big,note);root.append(card);
+  const note=document.createElement('small');note.textContent=description;card.append(head,big,note);cards.append(card);
  }
+ root.append(cards);
  if(area==='rink'||area==='skills'){trend.textContent='Wortschatz-Testverlauf ausgeblendet. Weitere Übungsergebnisse stehen in den Kennzahlen.';return;}
  if(!recent.length){trend.textContent='Noch keine gespeicherten Testergebnisse.';return;}
  const list=document.createElement('div');list.style.cssText='display:grid;gap:9px';
