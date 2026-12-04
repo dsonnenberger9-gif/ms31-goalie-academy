@@ -32,3 +32,7 @@ jobs:
       - run: node tests/smoke.mjs
         env:
           BROWSER: ${{ matrix.browser }}
+      - name: Verify upgrade from the published Academy
+        run: node tests/release-upgrade.mjs
+        env:
+          BROWSER: ${{ matrix.browser }}
