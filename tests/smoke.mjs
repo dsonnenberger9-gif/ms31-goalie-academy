@@ -17,6 +17,8 @@ try{
   await page.goto(base,{waitUntil:'load'});
   const content=await page.evaluate(()=>{
    const errors=[];
+   const weeks=weeklyLearningSummary([{date:'2026-11-29',score:4,count:8},{date:'2026-11-30',score:6,count:8},{date:'2026-12-07',score:8,count:8}],new Date(2026,11,4));
+   if(weeks[0].correct!==4||weeks[1].correct!==6||weeks[1].rounds!==1)errors.push('Calendar week boundary');
    const terms=new Set();
    for(const [term,meaning] of vocabulary.basics){if(terms.has(term)||!term.trim()||!meaning.trim())errors.push('Vocabulary: '+term);terms.add(term)}
    for(const pool of [kidsScenarios,scenarios,realisticScenarios,advancedScenarios])for(const x of pool){
