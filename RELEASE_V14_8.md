@@ -7,6 +7,8 @@ On branch head `79da6b7`, GitHub run 47304747670 passed Chromium; its WebKit smo
 
 The versioned offline shell is populated during worker installation. Bump `CACHE` in `sw.js` whenever changing shipped offline assets so already installed apps receive the new shell. Older backups restore included data but retain newer learning areas absent from their format; current v16 backups still explicitly replace the stored data after confirmation.
 
+An installed version with a cached shell falls back after 2.5 seconds if the network does not respond. First-time launches without a cached shell still wait for the network. The browser test stalls the server for nine seconds and requires the cached app to display in less than 6.5 seconds with its learning history intact.
+
 Local startup benchmark (seven samples each, 390/768 px, local server, no service worker): Chromium load medians 14.8/14.1 ms versus 15.0/13.8 ms on the historical baseline; WebKit 46/44 ms versus 88/84 ms. These are local comparisons, not physical-device timings. The browser matrix also exercises Hockey English, U13 situations, adaptive review, the calendar-week comparison and recommendation navigation.
 
 ## Device acceptance (not yet performed)

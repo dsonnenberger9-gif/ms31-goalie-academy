@@ -1,4 +1,5 @@
-const CACHE='ms31-academy-v14-8-rc2';
+const CACHE='ms31-academy-v14-8-rc3';
+const SHELL_NETWORK_TIMEOUT_MS=2500;
 const FILES=['./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png','./icon-maskable-512.png'];
 const ASSETS=FILES.map(file=>new URL(file,self.registration.scope).href);
 const SHELL=ASSETS[0];
@@ -14,11 +15,16 @@ self.addEventListener('fetch',event=>{
  if(req.method!=='GET'||new URL(req.url).origin!==self.location.origin)return;
  if(req.mode==='navigate'&&[SHELL,ROOT].includes(req.url.split(/[?#]/,1)[0])){
   event.respondWith((async()=>{
+   const cached=await caches.match(SHELL,{cacheName:CACHE}).catch(()=>undefined);
+   const controller=cached?new AbortController():null;
+   const timeout=controller?setTimeout(()=>controller.abort(),SHELL_NETWORK_TIMEOUT_MS):null;
    try{
-    const response=await fetch(req);
-    return response.ok?response:(await caches.match(SHELL,{cacheName:CACHE}))||response;
+    const response=await fetch(req,controller?{signal:controller.signal}:undefined);
+    return response.ok?response:cached||response;
    }catch(e){
-    return (await caches.match(SHELL,{cacheName:CACHE}))||Response.error();
+    return cached||Response.error();
+   }finally{
+    if(timeout!==null)clearTimeout(timeout);
    }
   })());
   return;

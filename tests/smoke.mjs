@@ -11,7 +11,12 @@ const publishedAssets=new Map(['index.html','sw.js'].map(file=>[file,execFileSyn
 const assets=new Map([['index.html','text/html'],['sw.js','text/javascript'],['manifest.webmanifest','application/manifest+json'],...['icon-192.png','icon-512.png','apple-touch-icon.png','icon-maskable-512.png'].map(file=>[file,'image/png'])]);
 let legacyWorker=false,servePublished=false;
 const server=createServer(async(req,res)=>{
- const file=new URL(req.url,'http://localhost').pathname.split('/').pop()||'index.html';
+ const url=new URL(req.url,'http://localhost');
+ const file=url.pathname.split('/').pop()||'index.html';
+ if(file==='index.html'&&url.searchParams.has('slow')){
+  setTimeout(()=>res.writeHead(503).end(),9000).unref();
+  return;
+ }
  if(!assets.has(file)){res.writeHead(404).end();return;}
  try{
   let body=(servePublished&&publishedAssets.get(file))||await readFile(new URL('../'+file,import.meta.url));
@@ -258,6 +263,15 @@ try{
     const files=['index.html','apple-touch-icon.png',...icons.map(icon=>icon.src)];
     return (await Promise.all(files.map(file=>caches.match(new URL(file,scope),{cacheName})))).every(Boolean);
    },cacheNames,{timeout:20000});
+  }
+  if(update==='current-page'){
+   const slowPage=await offline.newPage();
+   try{
+    await slowPage.goto(base+'?slow=1',{waitUntil:'domcontentloaded',timeout:6500});
+    assert.ok(await slowPage.locator('#dailyMissionLaunch').isVisible(),'A stalled network serves the cached app');
+    assert.equal(await slowPage.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),saved);
+   }finally{await slowPage.close();}
+   console.log('PASS: cached launch on a stalled connection');
   }
   await offline.setOffline(true);
   await offlinePage.close();
