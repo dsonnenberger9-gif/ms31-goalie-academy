@@ -20,6 +20,14 @@ jobs:
           node-version: '22'
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Compare original and optimized startup
+        run: |
+          git fetch --depth=1 origin 2b49110646fa97dbdedf75fe5398bc6fdc3c5484
+          git show FETCH_HEAD:index.html > baseline.html
+          node tests/performance.mjs
+          rm baseline.html
+        env:
+          BROWSER: ${{ matrix.browser }}
       - run: node tests/smoke.mjs
         env:
           BROWSER: ${{ matrix.browser }}
