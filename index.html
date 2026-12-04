@@ -697,8 +697,16 @@ function speakEnglish(phrase,rate=0.96){
 }
 speakCardBtn.onclick=()=>speakEnglish(vocabItems()[flashIndex%vocabItems().length][0]);
 const advancedCalls=[
+ ["Head up!","Kopf hoch – behalte das Spiel im Blick!"],
+ ["Stay with the puck!","Bleib mit deiner Aufmerksamkeit beim Puck!"],
+ ["Seal the post!","Dichte den Pfosten ab!"],
+ ["Find the puck!","Finde den Puck!"],
+ ["Reset!","Sammle dich und werde wieder spielbereit!"],
+ ["Watch the back door!","Achte auf den freien Gegenspieler am langen Pfosten!"],
+ ["Leave it!","Lass den Puck liegen!"],
+ ["Play it!","Spiel den Puck!"],
  ['Watch the puck!','Behalte den Puck im Blick!'],
- ['Stay square!','Bleib frontal zum Schützen ausgerichtet!'],
+ ['Stay square!','Bleib frontal zur Puckposition ausgerichtet!'],
  ['Cover the rebound!','Sichere den Abpraller!'],
  ['Get back to your post!','Zurück an deinen Pfosten!'],
  ['Keep your stick on the ice!','Halte den Schläger auf dem Eis!'],
@@ -708,7 +716,7 @@ const advancedCalls=[
  ['Stay ready for the shot!','Sei bereit für den Schuss!'],
  ['Control the rebound!','Kontrolliere den Abpraller!']
 ];
-let listening=[],listenAt=0,listenScore=0,listenAnswered=false,listenRecorded=false;
+let listeningPool=[],listening=[],listenAt=0,listenScore=0,listenAnswered=false,listenRecorded=false;
 const replay=document.getElementById('listenReplay');
 function listenSpeak(){
  if(listening[listenAt])speakEnglish(listening[listenAt][0],Number(document.getElementById('listenSpeed').value));
@@ -722,8 +730,9 @@ function listenRender(){
  }
  const item=listening[listenAt],h=document.createElement('h3');
  h.textContent=`Kommando ${listenAt+1}/${listening.length} – Hör gut zu!`;area.append(h);replay.disabled=false;
- const pool=document.getElementById('listenDifficulty').value==='advanced'?advancedCalls:vocabulary.calls;
- const options=shuffled([item[1],...shuffled(pool.filter(x=>x[0]!==item[0]&&x[1]!==item[1]).map(x=>x[1])).slice(0,3)]);
+ const pool=listeningPool;
+ const distractors=[...new Set(pool.map(x=>x[1]).filter(x=>x!==item[1]))];
+ const options=shuffled([item[1],...shuffled(distractors).slice(0,3)]);
  const feedback=document.createElement('p');
  for(const answer of options){
   const btn=document.createElement('button');btn.textContent=answer;btn.style.margin='5px';
@@ -745,7 +754,7 @@ function listenRender(){
 document.getElementById('listenStart').onclick=()=>{cancelLearningAdvance();
  if(!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window)){showToast('Hörtraining braucht eine Sprachausgabe.');return;}
  const pool=document.getElementById('listenDifficulty').value==='advanced'?advancedCalls:vocabulary.calls;
- listening=smartSelection(pool,5);listenAt=0;listenScore=0;listenAnswered=false;listenRecorded=false;
+ listeningPool=pool.slice();listening=smartSelection(listeningPool,5);listenAt=0;listenScore=0;listenAnswered=false;listenRecorded=false;
  listenSpeak();listenRender();
 };
 replay.onclick=listenSpeak;
