@@ -15,6 +15,17 @@ try{
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base,{waitUntil:'load'});
+  const content=await page.evaluate(()=>{
+   const errors=[];
+   const terms=new Set();
+   for(const [term,meaning] of vocabulary.basics){if(terms.has(term)||!term.trim()||!meaning.trim())errors.push('Vocabulary: '+term);terms.add(term)}
+   for(const pool of [kidsScenarios,scenarios,realisticScenarios,advancedScenarios])for(const x of pool){
+    if(!x.q?.trim()||!x.why?.trim()||!Array.isArray(x.a)||x.a.length<3||new Set(x.a).size!==x.a.length||!Number.isInteger(x.right)||x.right<0||x.right>=x.a.length)errors.push('Scenario: '+x.q);
+   }
+   for(let i=0;i<20;i++){mixedStart();const questions=mixedItems.filter(x=>x.type==='Hockey English').map(x=>x.question);if(questions.length!==4||new Set(questions).size!==4)errors.push('Duplicate mission vocabulary')}
+   mixedCancel();return errors;
+  });
+  assert.deepEqual(content,[],'Learning content integrity');
   const timing=await page.evaluate(()=>{const n=performance.getEntriesByType('navigation')[0];return {domReady:n.domContentLoadedEventEnd,load:n.loadEventEnd,transfer:n.transferSize}});
   console.log('PERF '+viewport.width+'px '+JSON.stringify(timing));
   assert.equal(await page.locator('#nav > button').count(),4,'Four primary navigation buttons');
