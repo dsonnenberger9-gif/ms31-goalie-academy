@@ -120,6 +120,12 @@ try{
   await page.evaluate(()=>tacticalRecord(kidsScenarios[0].q,false));
   await page.reload();
   assert.equal(await page.evaluate(()=>tacticalPractice.get(kidsScenarios[0].q)?.needsReview),true,'Tactical review survives reload');
+  await page.locator('[data-tab="progress"]').click();
+  await page.locator('#statsArea').selectOption('all');
+  assert.match(await page.locator('#learningDashboard').innerText(),/Tagesmissionen im Wochenvergleich/);
+  assert.match(await page.locator('#learningDashboard').innerText(),/Fokus:/);
+  await page.getByRole('button',{name:'Jetzt Tagesmission üben',exact:true}).click();
+  assert.ok(await page.locator('#mixedMissionArea .scenarioChoice').count()>=3,'Recommendation opens a playable mission');
   const review=await page.evaluate(()=>JSON.parse(localStorage.getItem('ms31_reviews_v1'))['Seal the post!']);
   assert.equal(review.step,2);
   page.on('dialog',d=>d.accept());
@@ -140,6 +146,9 @@ try{
   await page.locator('#restore').setInputFiles({name:'invalid-record.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...backup,tasks:[999]}))});
   await page.waitForFunction(()=>document.getElementById('restore').value==='');
   assert.equal(await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),before,'Invalid records must not change storage');
+  await page.locator('#restore').setInputFiles({name:'invalid-tactical.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...backup,tacticalPractice:[[backup.tacticalPractice[0][0],{attempts:1,correct:2,needsReview:true}]]}))});
+  await page.waitForFunction(()=>document.getElementById('restore').value==='');
+  assert.equal(await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),before,'Invalid tactical records must not change storage');
   assert.equal(await page.evaluate(()=>tacticalPractice.get(kidsScenarios[0].q)?.needsReview),true,'Tactical review restored');
   assert.deepEqual(errors,[],'No errors after backup restore');
   console.log('PASS: duplicate clicks, invalid imports, backup preservation');
