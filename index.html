@@ -209,7 +209,7 @@ function tacticalSummary(){
  for(const [pool,fallback] of [[kidsScenarios,'Grundlagen'],[scenarios,'Hockey-Kommunikation'],[realisticScenarios,'Spielsituationen'],[advancedScenarios,'Fortgeschrittene Taktik']]){
   for(const q of pool){
    const record=tacticalPractice.get(q.q);if(!record)continue;
-   const labels={position:'Position und Winkel',rebound:'Abpraller',tracking:'Puckverfolgung',communication:'Kommunikation',mental:'Mentale Routinen'};
+   const labels={position:'Position und Winkel',rebound:'Abpraller',tracking:'Puckverfolgung',traffic:'Sichtbehinderung und Verkehr vor dem Tor',communication:'Kommunikation',mental:'Mentale Routinen'};
    const name=pool===realisticScenarios?(labels[q.topic]||fallback):fallback;
    const g=groups.get(name)||{name,attempts:0,correct:0,pending:0};
    g.attempts+=record.attempts;g.correct+=record.correct;g.pending+=Number(record.needsReview);groups.set(name,g);
