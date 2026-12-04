@@ -190,9 +190,10 @@ const advancedScenarios=[
  {topic:'advanced',q:'Ein Gegner steht unmittelbar vor dir und versucht einen Tip-in. Was ist deine Hauptaufgabe?',a:['Die Puckbahn bis zur möglichen Ablenkung verfolgen und für die Folgeaktion bereit bleiben','Den Puck komplett ignorieren','Den Angreifer mit dem Schläger wegschieben'],right:0,why:'Bei Tip-ins ändern sich Winkel und Flugbahn sehr spät. Sicherheit und Pucktracking stehen im Vordergrund.'}
 ];
 let scenarioQuestions=[],scenarioAt=0,scenarioScore=0,scenarioRecorded=false;
-// Session-local tactical practice: no changes to the backup format.
+// Persistent tactical practice; included in backup format v16.
 const tacticalKey='ms31_tactical_practice_v1';
-const tacticalQuestions=new Set([...kidsScenarios,...scenarios,...realisticScenarios,...advancedScenarios].map(x=>x.q));
+const tacticalPools=[[kidsScenarios,'Grundlagen'],[scenarios,'Hockey-Kommunikation'],[realisticScenarios,'Spielsituationen'],[advancedScenarios,'Fortgeschrittene Taktik']];
+const tacticalQuestions=new Set(tacticalPools.flatMap(([pool])=>pool.map(x=>x.q)));
 function validateTactical(value){
  if(!Array.isArray(value)||value.length>tacticalQuestions.size)return [];
  return value.filter(x=>Array.isArray(x)&&x.length===2&&tacticalQuestions.has(x[0])&&x[1]&&Number.isInteger(x[1].attempts)&&x[1].attempts>0&&x[1].attempts<=100000&&Number.isInteger(x[1].correct)&&x[1].correct>=0&&x[1].correct<=x[1].attempts&&typeof x[1].needsReview==='boolean');
@@ -206,9 +207,10 @@ function tacticalRecord(question,correct){
 }
 function tacticalSummary(){
  const groups=new Map();
- for(const [pool,fallback] of [[kidsScenarios,'Grundlagen'],[scenarios,'Hockey-Kommunikation'],[realisticScenarios,'Spielsituationen'],[advancedScenarios,'Fortgeschrittene Taktik']]){
+ const seen=new Set();
+ for(const [pool,fallback] of tacticalPools){
   for(const q of pool){
-   const record=tacticalPractice.get(q.q);if(!record)continue;
+   const record=tacticalPractice.get(q.q);if(!record||seen.has(q.q))continue;seen.add(q.q);
    const labels={position:'Position und Winkel',rebound:'Abpraller',tracking:'Puckverfolgung',traffic:'Sichtbehinderung und Verkehr vor dem Tor',communication:'Kommunikation',mental:'Mentale Routinen'};
    const name=pool===realisticScenarios?(labels[q.topic]||fallback):fallback;
    const g=groups.get(name)||{name,attempts:0,correct:0,pending:0};
