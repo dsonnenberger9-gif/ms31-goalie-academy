@@ -23,6 +23,15 @@ try{
     if(!x.q?.trim()||!x.why?.trim()||!Array.isArray(x.a)||x.a.length<3||new Set(x.a).size!==x.a.length||!Number.isInteger(x.right)||x.right<0||x.right>=x.a.length)errors.push('Scenario: '+x.q);
    }
    for(let i=0;i<20;i++){mixedStart();const questions=mixedItems.filter(x=>x.type==='Hockey English').map(x=>x.question);if(questions.length!==4||new Set(questions).size!==4)errors.push('Duplicate mission vocabulary')}
+   const original=reviewState;
+   const now=Date.now();
+   try{
+    reviewState=Object.fromEntries(vocabulary.basics.map(([term],i)=>[term,{step:4,due:i<4?now-86400000:now+86400000}]));
+    mixedStart();
+    const actual=mixedItems.filter(x=>x.type==='Hockey English').map(x=>x.term).sort();
+    const expected=vocabulary.basics.slice(0,4).map(x=>x[0]).sort();
+    if(JSON.stringify(actual)!==JSON.stringify(expected))errors.push('Due vocabulary must be prioritized');
+   }finally{reviewState=original;}
    mixedCancel();return errors;
   });
   assert.deepEqual(content,[],'Learning content integrity');
