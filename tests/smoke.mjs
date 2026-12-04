@@ -35,6 +35,7 @@ try{
    const target=kidsScenarios[0];
    tacticalRecord(target.q,false);
    if(tacticalSelection(kidsScenarios,1)[0]!==target)errors.push('Incorrect tactical question must be prioritized');
+   const summary=tacticalSummary();if(!summary.some(g=>g.name==='Grundlagen'&&g.pending===1&&g.attempts===1&&g.correct===0))errors.push('Tactical topic aggregation');
    tacticalRecord(target.q,true);
    if(tacticalPractice.get(target.q).needsReview)errors.push('Correct retry must clear review flag');
    tacticalPractice.clear();localStorage.removeItem(tacticalKey);
