@@ -26,6 +26,12 @@ try{
    const overflow=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,offenders:[...document.querySelectorAll('main section:not([hidden]) *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,12).map(e=>({tag:e.tagName,id:e.id,width:Math.round(e.getBoundingClientRect().width)}))}));
    assert.ok(overflow.scroll<=overflow.width,'No horizontal overflow in '+tab+' '+JSON.stringify(overflow));
   }
+  await page.locator('#navMore summary').click();
+  await page.locator('[data-tab="parents"]').click();
+  assert.equal(await page.locator('#parents h2').innerText(),'Einstellungen');
+  assert.equal(await page.locator('#videoFile').isVisible(),false,'Trainer video controls hidden');
+  assert.equal(await page.locator('#coachSave').isVisible(),false,'Trainer coaching controls hidden');
+  assert.equal(await page.locator('#backup').isVisible(),true,'Backup remains accessible');
   await page.locator('[data-tab="start"]').click();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No horizontal page overflow on start');
   await page.locator('#dailyMissionLaunch').click();
