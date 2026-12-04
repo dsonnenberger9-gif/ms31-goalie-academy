@@ -68,13 +68,13 @@ try{
   assert.deepEqual(content,[],'Learning content integrity');
   const timing=await page.evaluate(()=>{const n=performance.getEntriesByType('navigation')[0];return {domReady:n.domContentLoadedEventEnd,load:n.loadEventEnd,transfer:n.transferSize}});
   console.log('PERF '+viewport.width+'px '+JSON.stringify(timing));
-  assert.equal(await page.locator('#nav > button').count(),4,'Four primary navigation buttons');
+  assert.deepEqual(await page.locator('#nav > button, #navMore summary').allTextContents(),['🏠 Start','🎮 Lernen','⭐ Fortschritt','Mehr'],'Four main destinations without horizontal menu');
   for(const control of await page.locator('#nav > button, #navMore summary').all()){
    const size=await control.boundingBox();
    assert.ok(size?.height>=44&&size.width>=44,'Primary navigation meets 44×44 touch target');
   }
   const activate=locator=>viewport.width<=390?locator.tap():locator.click();
-  for(const tab of ['mental','parents','skills','recovery']){
+  for(const tab of ['training','mental','parents','skills','recovery']){
    await activate(page.locator('#navMore summary'));
    await activate(page.locator('[data-tab="'+tab+'"]'));
    assert.equal(await page.locator('main section#'+tab).isVisible(),true,'Secondary section reachable');
@@ -90,7 +90,33 @@ try{
   assert.equal(await page.locator('#backup').isVisible(),true,'Backup remains accessible');
   await page.locator('[data-tab="start"]').click();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No horizontal page overflow on start');
-  await page.locator('#dailyMissionLaunch').click();
+  const savedBeforeNav=await page.evaluate(()=>JSON.stringify({...localStorage}));
+  await activate(page.locator('[data-open-learning="iq"]'));
+  assert.equal(await page.locator('[data-learning-panel="iq"]').isVisible(),true,'Goalie IQ in one tap from Start');
+  assert.equal(await page.locator('#learningPicker').isVisible(),false,'Hide the picker while training');
+  assert.equal(await page.locator('[data-learning-panel="rink"]').isVisible(),false,'Only the chosen activity is visible');
+  assert.equal(await page.locator('[data-tab="english"]').getAttribute('aria-current'),'page','Direct links mark Lernen as current');
+  await activate(page.locator('#learningOverview'));
+  assert.equal(await page.locator('#learningPickerTitle').evaluate(el=>el===document.activeElement),true,'Back returns focus to the picker');
+  await activate(page.locator('[data-tab="start"]'));
+  await activate(page.locator('[data-open-learning="english"]'));
+  assert.equal(await page.locator('#englishQuick').isVisible(),true,'English in one tap from Start');
+  await activate(page.locator('[data-english-jump="listeningPanel"]'));
+  assert.equal(await page.locator('#listeningPanel').evaluate(el=>el===document.activeElement),true,'Listening is directly reachable');
+  await activate(page.locator('[data-english-jump="flashPanel"]'));
+  assert.equal(await page.locator('#flashPanel').evaluate(el=>el===document.activeElement),true,'Flashcards are directly reachable');
+  await activate(page.locator('[data-tab="start"]'));
+  await activate(page.locator('#start [data-go="training"]'));
+  assert.equal(await page.locator('#techTopic').isVisible(),true,'Training in one tap from Start');
+  assert.equal(await page.evaluate(()=>JSON.stringify({...localStorage})),savedBeforeNav,'Navigation does not rewrite saved learning data');
+  await activate(page.locator('[data-tab="start"]'));
+  await activate(page.locator('#dailyMissionLaunch'));
+  const question=await page.locator('#mixedMissionArea').innerText();
+  assert.equal(await page.locator('#mixedMissionStart').isVisible(),false,'An ongoing mission has no accidental restart button');
+  await activate(page.locator('[data-tab="start"]'));
+  assert.match(await page.locator('#dailyMissionLaunch').innerText(),/fortsetzen/);
+  await activate(page.locator('#dailyMissionLaunch'));
+  assert.equal(await page.locator('#mixedMissionArea').innerText(),question,'Returning resumes the same question and answer order');
 
   for(let n=0;n<8;n++){
    const choices=await page.locator('#mixedMissionArea .scenarioChoice').allTextContents();
