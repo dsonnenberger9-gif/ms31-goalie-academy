@@ -606,8 +606,8 @@ function mixedStart(){
  const words=shuffled(vocabulary.basics);
  const meanings=[...new Set(words.map(x=>x[1]))];
  const english=words.slice(0,4).map(([term,meaning])=>({type:'Hockey English',question:'Was bedeutet „'+term+'“?',options:[meaning,...shuffled(meanings.filter(x=>x!==meaning)).slice(0,3)],correct:meaning,explanation:'Richtig ist: '+meaning}));
- const pool=shuffled([...kidsScenarios,...scenarios,...realisticScenarios,...advancedScenarios]);
- const tactical=pool.slice(0,4).map(x=>({type:'Goalie-Wissen',question:x.q,options:x.a,correct:x.a[x.right],explanation:x.why}));
+ const pool=[...shuffled(kidsScenarios).slice(0,1),...shuffled(scenarios).slice(0,1),...shuffled(realisticScenarios).slice(0,1),...shuffled(advancedScenarios).slice(0,1)];
+ const tactical=pool.map(x=>({type:'Goalie-Wissen',question:x.q,options:x.a,correct:x.a[x.right],explanation:x.why}));
  mixedItems=shuffled([...english,...tactical]);mixedAt=0;mixedScore=0;mixedEnglish=0;mixedGoalie=0;mixedFinished=false;mixedRender();
 }
 document.getElementById('mixedMissionStart').onclick=mixedStart;
@@ -656,7 +656,7 @@ function speakEnglish(phrase,rate=0.96){
   const rankedVoices=englishVoiceList.slice().sort((a,b)=>{
    const score=v=>{
     const name=(v.name||'').toLowerCase();
-    let points=/^en-US$/i.test(v.lang)?30:/^en-GB$/i.test(v.lang)?20:10;
+    let points=/^en[-_]US$/i.test(v.lang)?100:/^en[-_]CA$/i.test(v.lang)?95:/^en[-_]GB$/i.test(v.lang)?20:10;
     if(/enhanced|premium|natural|neural/.test(name))points+=35;
     if(/samantha|ava|allison|susan|zoe|serena|kate|daniel/.test(name))points+=12;
     if(/compact|eloquence|robot|novelty/.test(name))points-=30;
@@ -665,7 +665,7 @@ function speakEnglish(phrase,rate=0.96){
    return score(b)-score(a);
   });
   const voice=(selectedEnglishVoice!=='auto'?englishVoiceList.find(v=>(v.voiceURI||v.name+'|'+v.lang)===selectedEnglishVoice):null)||rankedVoices[0];
-  if(voice)utter.voice=voice;
+  if(voice){utter.voice=voice;utter.lang=voice.lang||'en-US';}
   activeEnglishUtterance=utter; // retain until speech finishes (WebKit).
   utter.onend=()=>{if(activeEnglishUtterance===utter)activeEnglishUtterance=null;};
   utter.onerror=e=>{if(activeEnglishUtterance===utter)activeEnglishUtterance=null;if(e.error!=='canceled'&&e.error!=='interrupted')showToast('Sprachausgabe fehlgeschlagen: '+(e.error||'Stimme nicht verfügbar')+'. Bitte erneut tippen.');};
