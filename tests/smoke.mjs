@@ -75,7 +75,36 @@ try{
   await page.locator('#statsArea').selectOption('skills');
   assert.match(await page.locator('#learningDashboard').innerText(),/Torwartkompetenzen/);
   assert.deepEqual(errors,[],'No uncaught JavaScript errors');
+  // Advanced listening review must survive reload and a real backup round trip.
+  await page.evaluate(()=>localStorage.setItem('ms31_reviews_v1',JSON.stringify({'Seal the post!':{step:2,due:Date.now()+86400000}})));
+  await page.reload();
+  const review=await page.evaluate(()=>JSON.parse(localStorage.getItem('ms31_reviews_v1'))['Seal the post!']);
+  assert.equal(review.step,2);
+  page.on('dialog',d=>d.accept());
+  const downloadPromise=page.waitForEvent('download');
+  await page.evaluate(()=>document.getElementById('backup').click());
+  const download=await downloadPromise;
+  const path=await download.path();
+  const backup=JSON.parse(await (await import('node:fs/promises')).readFile(path,'utf8'));
+  assert.equal(backup.reviews['Seal the post!'].step,2,'Advanced review exported after reload');
+  await page.locator('#restore').setInputFiles(path);
+  await page.waitForFunction(()=>document.body.innerText.includes('Datensicherung wiederhergestellt.'));
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('ms31_reviews_v1'))['Seal the post!'].step),2);
+  assert.deepEqual(errors,[],'No errors after backup restore');
   await context.close();
   console.log('PASS: '+viewport.width+'px mission, vocabulary quiz, scenario, persistence, dashboard filters, no runtime errors');
  }
+ const offline=await browser.newContext({serviceWorkers:'allow'});
+ const offlinePage=await offline.newPage();
+ await offlinePage.goto(base);
+ if(await offlinePage.evaluate(()=> 'serviceWorker' in navigator)){
+  await offlinePage.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:20000});
+  await offline.setOffline(true);
+  await offlinePage.reload({waitUntil:'load'});
+  assert.equal(await offlinePage.locator('#dailyMissionLaunch').isVisible(),true,'Offline start');
+  await offlinePage.locator('#dailyMissionLaunch').click();
+  assert.ok(await offlinePage.locator('#mixedMissionArea .scenarioChoice').count()>=3,'Offline quiz usable');
+  console.log('PASS: offline launch and quiz');
+ }else{console.log('SKIP: service workers unavailable in this browser environment');}
+ await offline.close();
 }finally{await browser?.close();server.kill()}
