@@ -204,6 +204,19 @@ function tacticalRecord(question,correct){
  const candidate=new Map(tacticalPractice);candidate.set(question,{attempts:old.attempts+1,correct:old.correct+(correct?1:0),needsReview:!correct});
  if(safeSave(tacticalKey,[...candidate]))tacticalPractice.set(question,candidate.get(question));
 }
+function tacticalSummary(){
+ const groups=new Map();
+ for(const [pool,fallback] of [[kidsScenarios,'Grundlagen'],[scenarios,'Hockey-Kommunikation'],[realisticScenarios,'Spielsituationen'],[advancedScenarios,'Fortgeschrittene Taktik']]){
+  for(const q of pool){
+   const record=tacticalPractice.get(q.q);if(!record)continue;
+   const labels={position:'Position und Winkel',rebound:'Abpraller',tracking:'Puckverfolgung',communication:'Kommunikation',mental:'Mentale Routinen'};
+   const name=pool===realisticScenarios?(labels[q.topic]||fallback):fallback;
+   const g=groups.get(name)||{name,attempts:0,correct:0,pending:0};
+   g.attempts+=record.attempts;g.correct+=record.correct;g.pending+=Number(record.needsReview);groups.set(name,g);
+  }
+ }
+ return [...groups.values()].sort((a,b)=>b.pending-a.pending||a.correct/a.attempts-b.correct/b.attempts);
+}
 function tacticalSelection(pool,count){
  return shuffled(pool).sort((a,b)=>Number(tacticalPractice.get(b.q)?.needsReview||false)-Number(tacticalPractice.get(a.q)?.needsReview||false)).slice(0,count);
 }
@@ -828,7 +841,7 @@ function renderLearningDashboard(){
   const note=document.createElement('small');note.textContent=description;card.append(head,big,note);cards.append(card);
  }
  root.append(cards);
- if(area==='all'||area==='skills'||area==='rink'){const pending=[...tacticalPractice.values()].filter(x=>x.needsReview).length;const panel=document.createElement('div');panel.className='panel';const h=document.createElement('b');h.textContent='Dein nächster Übungsschwerpunkt';const p=document.createElement('p');p.textContent=pending?pending+' taktische Fragen erneut üben – starte das Situationsverständnis oder die Tagesmission.':'Noch keine offenen taktischen Wiederholungen. Übe weiter mit der Tagesmission.';panel.append(h,p);root.append(panel);}
+ if(area==='all'||area==='skills'||area==='rink'){const pending=[...tacticalPractice.values()].filter(x=>x.needsReview).length;const panel=document.createElement('div');panel.className='panel';const h=document.createElement('b');h.textContent='Dein nächster Übungsschwerpunkt';const p=document.createElement('p');p.textContent=pending?pending+' taktische Fragen erneut üben – starte das Situationsverständnis oder die Tagesmission.':'Noch keine offenen taktischen Wiederholungen. Übe weiter mit der Tagesmission.';panel.append(h,p);for(const g of tacticalSummary()){const label=document.createElement('p');label.textContent=g.name+' · '+g.correct+'/'+g.attempts+' richtig · '+g.pending+' offen';const bar=document.createElement('progress');bar.max=g.attempts;bar.value=g.correct;bar.setAttribute('aria-label',label.textContent);panel.append(label,bar);}root.append(panel);}
  if(area==='rink'||area==='skills'){trend.textContent='Wortschatz-Testverlauf ausgeblendet. Weitere Übungsergebnisse stehen in den Kennzahlen.';return;}
  if(!recent.length){trend.textContent='Noch keine gespeicherten Testergebnisse.';return;}
  const list=document.createElement('div');list.style.cssText='display:grid;gap:9px';
